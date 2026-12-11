@@ -60,7 +60,6 @@ class FourierMathEngine:
 
     def fft1d_8(self, re, im, inverse=False):
         """Быстрое преобразование Фурье (Кули — Тьюки, radix-2) для массива длины 8."""
-        # Перестановка по битам для N = 8: индексы 1 <-> 4 меняются местами
         re[1], re[4] = re[4], re[1]
         im[1], im[4] = im[4], im[1]
 
@@ -190,12 +189,26 @@ class BmpCodec:
         # BITMAPFILEHEADER (14 байт)
         out[0:2] = b"BM"
         struct.pack_into("<IHHII", out, 2, file_size, 0, 0, 54)
-        # BITMAPINFOHEADER (40 байт)
-        struct.pack_into("<IIIHHIIIIII", out, 14, 40, width, height, 1, 24, 0, pixel_array_size, 2835, 2835, 0, 0)
+        # BITMAPINFOHEADER (40 байт: 10 числовых полей)
+        struct.pack_into(
+            "<IIIHHIIIIII",
+            out,
+            14,
+            40,
+            width,
+            height,
+            1,
+            24,
+            0,
+            pixel_array_size,
+            2835,
+            2835,
+            0,
+            0,
+        )
 
         pad_bytes = b"\x00" * (row_size - width * 3)
         for y in range(height):
-            # В стандартном BMP строки хранятся снизу вверх
             src_row_start = (height - 1 - y) * width * 3
             dst_row_start = 54 + y * row_size
             for x in range(width):
@@ -295,7 +308,6 @@ class BmpCodec:
             except ValueError:
                 pass
 
-        # Если открыт JPEG или иной формат — декодируем в оригинальном разрешении и упаковываем в 24-bit BMP
         if HAS_PIL:
             with Image.open(filepath) as img:
                 rgb_img = img.convert("RGB")
@@ -313,7 +325,6 @@ class BmpCodec:
                     "format_label": "JPEG → BMP 24-bit" if is_jpeg else "IMG → BMP 24-bit",
                 }
 
-        # Резервный вариант через встроенный tk.PhotoImage (если Pillow не установлен)
         photo = tk.PhotoImage(file=filepath)
         w, h = photo.width(), photo.height()
         rgb = bytearray(w * h * 3)
@@ -457,7 +468,7 @@ class FourierWindowsApp:
 
         self.source_data = None
         self.quality_var = tk.IntVar(value=35)
-        self.mode_var = tk.StringVar(value="block")  # "block" (8x8 FFT) или "dct" (8x8 DCT)
+        self.mode_var = tk.StringVar(value="block")
         self.chroma_var = tk.BooleanVar(value=True)
         self.spectrum_ch_var = tk.StringVar(value="Y")
         self.show_diff = False
@@ -710,8 +721,7 @@ class FourierWindowsApp:
             pady=3,
             font=("Segoe UI", 8, "bold"),
             cursor="hand2",
-        )
-        self.diff_btn.pack(side=tk.RIGHT)
+        ).pack(side=tk.RIGHT)
 
         self.canvas_recon = tk.Canvas(win3, bg="#0b1120", highlightthickness=0)
         self.canvas_recon.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
