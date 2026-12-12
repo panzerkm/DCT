@@ -174,7 +174,7 @@ class BmpCodec:
 
         out = bytearray(file_size)
         out[0:2] = b"BM"
-        struct.pack_into("<IHHII", out, 2, file_size, 0, 0, 54)
+        struct.pack_into("<IHI", out, 2, file_size, 0, 54)
         struct.pack_into(
             "<IIIHHIIIIII",
             out,
