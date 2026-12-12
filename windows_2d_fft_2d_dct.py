@@ -9,10 +9,6 @@ FourierJPEG — Настольное приложение для Windows (Python
    - Окно 3: Восстановленное изображение (режим обычного просмотра и "Карта потерь ×5", сохранение в .BMP).
 2. 100% сохранение оригинального разрешения (edge-padding по краям блоков 8x8 и точная обрезка).
 3. Переключение между блочным 8x8 2D FFT и блочным 8x8 2D DCT, ползунок качества (1..100%), YCbCr и PSNR/MSE.
-
-Зависимости: только стандартная библиотека Python (tkinter, math, struct, os, threading).
-Для декодирования JPEG/PNG дополнительно поддерживается опциональная библиотека Pillow (PIL),
-но базовый функционал BMP работает полностью без сторонних пакетов.
 """
 
 import math
@@ -47,7 +43,7 @@ class FourierMathEngine:
     def _init_dct_8x8(self):
         """Предвычисление ортонормированной матрицы косинусов 8x8 и транспонированной матрицы."""
         inv_sqrt8 = 1.0 / math.sqrt(8.0)
-        half = 0.5  # math.sqrt(2.0 / 8.0)
+        half = 0.5
         self.dct_c = [[0.0] * 8 for _ in range(8)]
         self.dct_ct = [[0.0] * 8 for _ in range(8)]
 
@@ -95,81 +91,72 @@ class FourierMathEngine:
 
     def fft2d_8x8(self, re, im, inverse=False):
         """Двумерное БПФ 8x8 по строкам и столбцам."""
-        try:
-            for y in range(8):
-                off = y * 8
-                row_re = re[off:off + 8]
-                row_im = im[off:off + 8]
-                self.fft1d_8(row_re, row_im, inverse=inverse)
-                re[off:off + 8] = row_re
-                im[off:off + 8] = row_im
+        for y in range(8):
+            off = y * 8
+            row_re = re[off:off + 8]
+            row_im = im[off:off + 8]
+            self.fft1d_8(row_re, row_im, inverse=inverse)
+            re[off:off + 8] = row_re
+            im[off:off + 8] = row_im
 
-            col_re = [0.0] * 8
-            col_im = [0.0] * 8
-            for x in range(8):
-                for y in range(8):
-                    idx = y * 8 + x
-                    col_re[y] = re[idx]
-                    col_im[y] = im[idx]
-                self.fft1d_8(col_re, col_im, inverse=inverse)
-                for y in range(8):
-                    idx = y * 8 + x
-                    re[idx] = col_re[y]
-                    im[idx] = col_im[y]
-        except Exception as exc:
-            raise RuntimeError(f"Ошибка при выполнении 2D FFT 8x8: {exc}") from exc
+        col_re = [0.0] * 8
+        col_im = [0.0] * 8
+        for x in range(8):
+            for y in range(8):
+                idx = y * 8 + x
+                col_re[y] = re[idx]
+                col_im[y] = im[idx]
+            self.fft1d_8(col_re, col_im, inverse=inverse)
+            for y in range(8):
+                idx = y * 8 + x
+                re[idx] = col_re[y]
+                im[idx] = col_im[y]
 
     def dct2d_8x8(self, block):
         """Прямое 2D DCT-II для блока 8x8 (список из 64 чисел): F = C * B * C^T."""
-        try:
-            C = self.dct_c
-            CT = self.dct_ct
-            tmp = [0.0] * 64
+        C = self.dct_c
+        CT = self.dct_ct
+        tmp = [0.0] * 64
 
-            for u in range(8):
-                u_off = u * 8
-                cu = C[u]
-                for x in range(8):
-                    s = 0.0
-                    for k in range(8):
-                        s += cu[k] * block[k * 8 + x]
-                    tmp[u_off + x] = s
+        for u in range(8):
+            u_off = u * 8
+            cu = C[u]
+            for x in range(8):
+                s = 0.0
+                for k in range(8):
+                    s += cu[k] * block[k * 8 + x]
+                tmp[u_off + x] = s
 
-            for u in range(8):
-                u_off = u * 8
-                for v in range(8):
-                    s = 0.0
-                    for k in range(8):
-                        s += tmp[u_off + k] * CT[k][v]
-                    block[u_off + v] = s
-        except Exception as exc:
-            raise RuntimeError(f"Ошибка при выполнении прямого 2D DCT 8x8: {exc}") from exc
+        for u in range(8):
+            u_off = u * 8
+            for v in range(8):
+                s = 0.0
+                for k in range(8):
+                    s += tmp[u_off + k] * CT[k][v]
+                block[u_off + v] = s
 
     def idct2d_8x8(self, block):
         """Обратное 2D IDCT-II для блока 8x8 (список из 64 чисел): B = C^T * F * C."""
-        try:
-            C = self.dct_c
-            CT = self.dct_ct
-            tmp = [0.0] * 64
+        C = self.dct_c
+        CT = self.dct_ct
+        tmp = [0.0] * 64
 
-            for y in range(8):
-                y_off = y * 8
-                cty = CT[y]
-                for v in range(8):
-                    s = 0.0
-                    for k in range(8):
-                        s += cty[k] * block[k * 8 + v]
-                    tmp[y_off + v] = s
+        for y in range(8):
+            y_off = y * 8
+            cty = CT[y]
+            for v in range(8):
+                s = 0.0
+                for k in range(8):
+                    s += cty[k] * block[k * 8 + v]
+                tmp[y_off + v] = s
 
-            for y in range(8):
-                y_off = y * 8
-                for x in range(8):
-                    s = 0.0
-                    for k in range(8):
-                        s += tmp[y_off + k] * C[k][x]
-                    block[y_off + x] = s
-        except Exception as exc:
-            raise RuntimeError(f"Ошибка при выполнении обратного 2D IDCT 8x8: {exc}") from exc
+        for y in range(8):
+            y_off = y * 8
+            for x in range(8):
+                s = 0.0
+                for k in range(8):
+                    s += tmp[y_off + k] * C[k][x]
+                block[y_off + x] = s
 
 
 class BmpCodec:
@@ -186,10 +173,8 @@ class BmpCodec:
         file_size = 54 + pixel_array_size
 
         out = bytearray(file_size)
-        # BITMAPFILEHEADER (14 байт)
         out[0:2] = b"BM"
         struct.pack_into("<IHHII", out, 2, file_size, 0, 0, 54)
-        # BITMAPINFOHEADER (40 байт: 10 числовых полей)
         struct.pack_into(
             "<IIIHHIIIIII",
             out,
@@ -214,9 +199,9 @@ class BmpCodec:
             for x in range(width):
                 s_idx = src_row_start + x * 3
                 d_idx = dst_row_start + x * 3
-                out[d_idx] = rgb_bytes[s_idx + 2]      # B
-                out[d_idx + 1] = rgb_bytes[s_idx + 1]  # G
-                out[d_idx + 2] = rgb_bytes[s_idx]      # R
+                out[d_idx] = rgb_bytes[s_idx + 2]
+                out[d_idx + 1] = rgb_bytes[s_idx + 1]
+                out[d_idx + 2] = rgb_bytes[s_idx]
             if pad_bytes:
                 out[dst_row_start + width * 3:dst_row_start + row_size] = pad_bytes
 
@@ -285,10 +270,7 @@ class BmpCodec:
 
     @staticmethod
     def load_image_file(filepath):
-        """
-        Загружает BMP напрямую или конвертирует JPEG / другие форматы в 24-bit BMP
-        в 100% оригинальном разрешении.
-        """
+        """Загружает BMP напрямую или конвертирует JPEG / другие форматы в 24-bit BMP."""
         ext = os.path.splitext(filepath)[1].lower()
         with open(filepath, "rb") as f:
             raw_bytes = f.read()
@@ -574,7 +556,6 @@ class FourierWindowsApp:
         windows_grid.columnconfigure(2, weight=1, uniform="win")
         windows_grid.rowconfigure(0, weight=1)
 
-        # --- ОКНО 1: ОРИГИНАЛ (BMP) ---
         win1 = tk.Frame(windows_grid, bg="#0f172a", highlightthickness=1, highlightbackground="#1e293b")
         win1.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
 
@@ -641,7 +622,6 @@ class FourierWindowsApp:
         self.orig_size_lbl = tk.Label(f1, text="—", bg="#090d16", fg="#34d399", font=("Consolas", 8, "bold"))
         self.orig_size_lbl.pack(side=tk.RIGHT)
 
-        # --- ОКНО 2: СЖАТЫЙ СПЕКТР (2D FFT / DCT) ---
         win2 = tk.Frame(windows_grid, bg="#0f172a", highlightthickness=1, highlightbackground="#1e293b")
         win2.grid(row=0, column=1, sticky="nsew", padx=6)
 
@@ -684,7 +664,6 @@ class FourierWindowsApp:
         self.spec_bytes_lbl = tk.Label(f2, text="—", bg="#090d16", fg="#38bdf8", font=("Consolas", 8))
         self.spec_bytes_lbl.pack(side=tk.RIGHT, padx=(0, 10))
 
-        # --- ОКНО 3: ВОССТАНОВЛЕННОЕ ИЗОБРАЖЕНИЕ ---
         win3 = tk.Frame(windows_grid, bg="#0f172a", highlightthickness=1, highlightbackground="#1e293b")
         win3.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
 
